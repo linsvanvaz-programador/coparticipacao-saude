@@ -1,0 +1,17 @@
+{
+ "name": "Coparticipação Saúde 2026",
+ "short_name": "Coparticipação",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#f3f4ef",
+ "theme_color": "#13261b",
+ "lang": "pt-BR",
+ "icons": [
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}
