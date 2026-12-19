@@ -101,7 +101,7 @@ nav svg{width:22px;height:22px}
   <div class="kpis" id="kpis"></div>
   <div class="card"><h2>Coparticipação por mês</h2><p class="hint">Por beneficiário. O mês filtrado fica em destaque.</p><div class="cw"><canvas id="chMes"></canvas></div></div>
   <div class="card"><h2>Divisão por beneficiário</h2><p class="hint" id="hDon"></p><div class="cw sm"><canvas id="chDon"></canvas></div></div>
-  <div class="card"><h2>Prestadores com maior participação</h2><p class="hint">% do total do período, por beneficiário.</p><div class="frow" id="pm" style="margin-bottom:10px"><button class="chip on" data-p="n">Itens</button><button class="chip" data-p="b">Cobrado</button><button class="chip" data-p="c">Copart.</button></div><div class="cw" id="cwPart"><canvas id="chPart"></canvas></div></div>
+  <div class="card"><h2>Prestadores com maior participação</h2><p class="hint">% do total do período, por beneficiário.</p><div class="frow" id="pm" style="margin-bottom:10px"><button class="chip on" data-p="n">Itens</button><button class="chip" data-p="t">Tabela</button><button class="chip" data-p="b">Cobrado</button><button class="chip" data-p="c">Copart.</button></div><div class="cw" id="cwPart"><canvas id="chPart"></canvas></div></div>
   <div class="card"><h2>Prestadores com maior coparticipação</h2><p class="hint">Top 6 no período.</p><div class="bars" id="topPrest"></div></div>
   <div class="card"><h2>Por tipo de atendimento</h2><p class="hint">Agrupado pelo código do procedimento.</p><div class="bars" id="topCat"></div></div>
 </section>
@@ -146,7 +146,7 @@ const R=x=>x.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const P=x=>(x*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
 const E=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sum=(a,i)=>a.reduce((s,r)=>s+r[i],0);
-const grp=(a,i)=>{const m=new Map();for(const r of a){const k=r[i];if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return [...m].map(([k,v])=>({k,v,c:sum(v,8),b:sum(v,6),n:v.length})).sort((x,y)=>y.c-x.c||y.b-x.b)};
+const grp=(a,i)=>{const m=new Map();for(const r of a){const k=r[i];if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return [...m].map(([k,v])=>({k,v,c:sum(v,8),b:sum(v,6),tb:sum(v,7),n:v.length})).sort((x,y)=>y.c-x.c||y.b-x.b)};
 let st={m:0,b:'Todos',v:'visao',q:''};
 try{const s=JSON.parse(localStorage.getItem('copart26')||'{}');if(s.m!==undefined&&(s.m===0||meses.includes(s.m)))st.m=s.m;if(s.b&&(s.b==='Todos'||BEN.includes(s.b)))st.b=s.b}catch(e){}
 const h=location.hash.slice(1);if(['visao','benef','prest','proc','extrato'].includes(h))st.v=h;
@@ -175,7 +175,7 @@ function mk(id,cfg){charts[id]?.destroy();if(window.Chart)charts[id]=new Chart(d
 function baseOpt(){const ink=css('--mut'),line=css('--line');return{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:ink,boxWidth:12}},tooltip:{callbacks:{label:c=>`${c.dataset.label||c.label}: ${R(c.parsed.y??c.parsed.x??c.parsed)}`}}},scales:{x:{ticks:{color:ink},grid:{display:false}},y:{ticks:{color:ink,callback:v=>'R$ '+v.toLocaleString('pt-BR')},grid:{color:line}}}}}
 
 function visao(a){
-  const tot=sum(a,8),cob=sum(a,6),z=a.filter(r=>r[8]===0);
+  const tot=sum(a,8),cob=sum(a,6),tab=sum(a,7),z=a.filter(r=>r[8]===0);
   const allB=byB(D),mt=meses.map(m=>({m,c:sum(allB.filter(r=>r[0]===m),8)}));
   const mx=mt.reduce((p,x)=>x.c>p.c?x:p,mt[0]);const media=sum(allB,8)/meses.length;
   let s4;
@@ -185,6 +185,7 @@ function visao(a){
     ['hero','Coparticipação paga',R(tot),st.m?s4:`${meses.length} extratos · ${s4}`],
     ['','Média mensal',R(st.m?tot:media),st.m?`Média do ano: ${R(media)}`:'Por extrato, jan a nov'],
     ['','Itens atendidos',a.length.toLocaleString('pt-BR'),`${new Set(a.map(r=>r[5])).size} prestadores`],
+    ['','Valor tabela do plano',R(tab),tab?`Coparticipação = ${P(tot/tab)} da tabela`:'—'],
     ['','Valor cobrado pelos prestadores',R(cob),cob?`Coparticipação = ${P(tot/cob)} do cobrado`:'—'],
     ['','Itens sem coparticipação',z.length.toLocaleString('pt-BR'),`${R(sum(z,6))} cobrados sem desconto`]];
   document.getElementById('kpis').innerHTML=K.map(k=>`<div class="kpi ${k[0]}"><div class="l">${k[1]}</div><div class="v num">${k[2]}</div><div class="s">${E(k[3])}</div></div>`).join('');
@@ -193,8 +194,8 @@ function visao(a){
   const gb=BEN.map(b=>({k:b,c:sum(a.filter(r=>r[2]===b),8)})).filter(x=>x.c>0);
   document.getElementById('hDon').textContent=per();
   mk('chDon',{type:'doughnut',data:{labels:gb.map(x=>x.k),datasets:[{data:gb.map(x=>x.c),backgroundColor:gb.map(x=>COR[x.k]),borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'bottom',labels:{color:css('--mut'),boxWidth:12}},tooltip:{callbacks:{label:c=>`${c.label}: ${R(c.parsed)} (${P(c.parsed/tot)})`}}}}});
-  bars(document.getElementById('topPrest'),grp(a,5).slice(0,6),tot,'',x=>`${x.n} itens · ${P(tot?x.c/tot:0)}`);
-  const met=st.p||'n',val=(v)=>met==='n'?v.length:sum(v,met==='b'?6:8);
+  bars(document.getElementById('topPrest'),grp(a,5).slice(0,6),tot,'',x=>`${x.n} itens · ${P(tot?x.c/tot:0)} · tabela ${R(x.tb)}`);
+  const met=st.p||'n',val=(v)=>met==='n'?v.length:sum(v,met==='b'?6:met==='t'?7:8);
   const gp=grp(a,5).map(x=>({...x,t:val(x.v)})).filter(x=>x.t>0).sort((x,y)=>y.t-x.t),T=val(a);
   const bsP=st.b==='Todos'?BEN:[st.b];
   const fmt=v=>met==='n'?`${v} ${v===1?'item':'itens'}`:R(v);
@@ -202,11 +203,11 @@ function visao(a){
   mk('chPart',{type:'bar',data:{labels:gp.map(x=>x.k),datasets:bsP.map(bn=>{const raw=gp.map(x=>val(x.v.filter(r=>r[2]===bn)));return{label:bn,data:raw.map(v=>T?v/T*100:0),raw,backgroundColor:COR[bn],borderRadius:4,maxBarThickness:22}})},
     options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{position:'top',labels:{color:css('--mut'),boxWidth:12}},tooltip:{callbacks:{title:c=>gp[c[0].dataIndex].k,label:c=>`${c.dataset.label}: ${c.parsed.x.toLocaleString('pt-BR',{maximumFractionDigits:1})}% (${fmt(c.dataset.raw[c.dataIndex])})`,footer:c=>`Total do prestador: ${(gp[c[0].dataIndex].t/T*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}% (${fmt(gp[c[0].dataIndex].t)})`}}},
     scales:{y:{stacked:true,ticks:{color:css('--ink'),autoSkip:false,font:{size:11}},grid:{display:false}},x:{stacked:true,min:0,ticks:{color:css('--mut'),callback:v=>v+'%'},grid:{color:css('--line')}}}}});
-  bars(document.getElementById('topCat'),grp(a,9),tot,'au',x=>`${x.n} itens · ${P(tot?x.c/tot:0)}`);
+  bars(document.getElementById('topCat'),grp(a,9),tot,'au',x=>`${x.n} itens · ${P(tot?x.c/tot:0)} · tabela ${R(x.tb)}`);
 }
 function benef(){
   const a=st.m?D.filter(r=>r[0]===st.m):D,tot=sum(a,8);
-  document.getElementById('bcards').innerHTML=BEN.map(b=>{const v=a.filter(r=>r[2]===b),c=sum(v,8);return`<div class="bc" style="--c:${COR[b]};${st.b!=='Todos'&&st.b!==b?'opacity:.45':''}"><div><h3>${b}</h3><div class="role">${ROLE[b]}</div><div class="s">${v.length} itens · ${P(tot?c/tot:0)} do total</div></div><div class="v num">${R(c)}</div></div>`}).join('');
+  document.getElementById('bcards').innerHTML=BEN.map(b=>{const v=a.filter(r=>r[2]===b),c=sum(v,8);return`<div class="bc" style="--c:${COR[b]};${st.b!=='Todos'&&st.b!==b?'opacity:.45':''}"><div><h3>${b}</h3><div class="role">${ROLE[b]}</div><div class="s">${v.length} itens · ${P(tot?c/tot:0)} do total · tabela ${R(sum(v,7))}</div></div><div class="v num">${R(c)}</div></div>`}).join('');
   const bs=st.b==='Todos'?BEN:[st.b];
   const cell=(m,b)=>sum(D.filter(r=>r[0]===m&&(b?r[2]===b:bs.includes(r[2]))),8);
   document.getElementById('tbBM').innerHTML=`<table><thead><tr><th>Mês</th>${bs.map(b=>`<th class="r">${b}</th>`).join('')}${bs.length>1?'<th class="r">Total</th>':''}</tr></thead><tbody>${meses.map(m=>`<tr ${st.m===m?'style="background:var(--au2);font-weight:600"':''}><td>${MESL[m-1]}</td>${bs.map(b=>{const v=cell(m,b);return`<td class="r num">${v?R(v):'–'}</td>`}).join('')}${bs.length>1?`<td class="r num"><b>${R(cell(m))}</b></td>`:''}</tr>`).join('')}<tr class="tot"><td>Total</td>${bs.map(b=>`<td class="r num">${R(sum(D.filter(r=>r[2]===b),8))}</td>`).join('')}${bs.length>1?`<td class="r num">${R(sum(D.filter(r=>bs.includes(r[2])),8))}</td>`:''}</tr></tbody></table>`;
@@ -215,18 +216,18 @@ function prest(a){
   const g=grp(a,5),tot=sum(a,8);
   const gc=g.filter(x=>x.c>0).slice(0,10);
   mk('chPrest',{type:'bar',data:{labels:gc.map(x=>x.k),datasets:[{label:'Coparticipação',data:gc.map(x=>x.c),backgroundColor:'#1f9d55',borderRadius:4,maxBarThickness:34}]},options:{...baseOpt(),indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>R(c.parsed.x)}}},scales:{x:{ticks:{color:css('--mut'),callback:v=>'R$ '+v},grid:{color:css('--line')}},y:{ticks:{color:css('--mut')},grid:{display:false}}}}});
-  document.getElementById('tbPrest').innerHTML=g.length?`<table><thead><tr><th>Prestador</th><th class="r">Itens</th><th class="r">Copart.</th><th class="r">%</th></tr></thead><tbody>${g.map(x=>`<tr><td>${E(x.k)}</td><td class="r num">${x.n}</td><td class="r num"><b>${R(x.c)}</b></td><td class="r num">${P(tot?x.c/tot:0)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="r num">${a.length}</td><td class="r num">${R(tot)}</td><td class="r num">100%</td></tr></tbody></table>`:'<div class="empty">Sem itens no filtro.</div>';
+  document.getElementById('tbPrest').innerHTML=g.length?`<table><thead><tr><th>Prestador</th><th class="r">Itens</th><th class="r">Tabela</th><th class="r">Copart.</th></tr></thead><tbody>${g.map(x=>`<tr><td>${E(x.k)}</td><td class="r num">${x.n}</td><td class="r num">${R(x.tb)}</td><td class="r num"><b>${R(x.c)}</b></td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="r num">${a.length}</td><td class="r num">${R(sum(a,7))}</td><td class="r num">${R(tot)}</td></tr></tbody></table>`:'<div class="empty">Sem itens no filtro.</div>';
 }
 function proc(a){
   const tot=sum(a,8);
-  bars(document.getElementById('catBars'),grp(a,9),tot,'au',x=>`${x.n} itens · cobrado ${R(x.b)}`);
+  bars(document.getElementById('catBars'),grp(a,9),tot,'au',x=>`${x.n} itens · tabela ${R(x.tb)} · cobrado ${R(x.b)}`);
   const g=grp(a,4).slice(0,15);
-  document.getElementById('tbProc').innerHTML=g.length?`<table><thead><tr><th>Procedimento</th><th>Tipo</th><th class="r">Qtd</th><th class="r">Copart.</th></tr></thead><tbody>${g.map(x=>`<tr><td>${E(x.k)}</td><td><span class="tag">${E(x.v[0][9])}</span></td><td class="r num">${x.n}</td><td class="r num"><b>${R(x.c)}</b></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Sem itens no filtro.</div>';
+  document.getElementById('tbProc').innerHTML=g.length?`<table><thead><tr><th>Procedimento</th><th>Tipo</th><th class="r">Qtd</th><th class="r">Tabela</th><th class="r">Copart.</th></tr></thead><tbody>${g.map(x=>`<tr><td>${E(x.k)}</td><td><span class="tag">${E(x.v[0][9])}</span></td><td class="r num">${x.n}</td><td class="r num">${R(x.tb)}</td><td class="r num"><b>${R(x.c)}</b></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Sem itens no filtro.</div>';
 }
 function ext(a){
   const q=st.q.trim().toLowerCase();
   const f=q?a.filter(r=>[r[3],r[4],r[5],r[2]].join(' ').toLowerCase().includes(q)):a;
-  document.getElementById('tbExt').innerHTML=f.length?f.map(r=>`<div class="it"><div class="a"><span>${E(r[4])}</span><span class="num">${r[8]?R(r[8]):'<span class="tag z">isento</span>'}</span></div><div class="b">${E(r[5])} · ${E(r[2])}</div><div class="c"><span>${MES[r[0]-1]} · atend. ${r[1]}</span><span class="num">cobrado ${R(r[6])}</span></div></div>`).join('')+`<div class="itot"><span>${f.length} itens</span><span class="num">${R(sum(f,8))}</span></div>`:'<div class="empty">Nenhum item encontrado.</div>';
+  document.getElementById('tbExt').innerHTML=f.length?f.map(r=>`<div class="it"><div class="a"><span>${E(r[4])}</span><span class="num">${r[8]?R(r[8]):'<span class="tag z">isento</span>'}</span></div><div class="b">${E(r[5])} · ${E(r[2])}</div><div class="c"><span>${MES[r[0]-1]} · atend. ${r[1]}</span><span class="num">tabela ${R(r[7])} · cobrado ${R(r[6])}</span></div></div>`).join('')+`<div class="itot"><span>${f.length} itens</span><span class="num">${R(sum(f,8))}</span></div>`:'<div class="empty">Nenhum item encontrado.</div>';
 }
 function draw(){
   fm.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',+b.dataset.m===st.m));
